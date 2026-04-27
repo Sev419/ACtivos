@@ -1,0 +1,102 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Tenant {
+  id             String    @id @default(cuid())
+  nombre_cliente String
+  tipo_cliente   String    // EJ: residencial, comercial
+  estado         String    @default("activo")
+  created_at     DateTime  @default(now())
+
+  buildings      Building[]
+  users          User[]
+  requests       Request[]
+  messages       ChatMessage[]
+}
+
+model Building {
+  id               String    @id @default(cuid())
+  tenant_id        String
+  nombre           String
+  direccion        String
+  ciudad           String
+  administrador_id String?   // Referencia a un User con rol admin
+  estado           String    @default("activo")
+
+  tenant           Tenant    @relation(fields: [tenant_id], references: [id])
+  users            User[]
+  requests         Request[]
+  messages         ChatMessage[]
+}
+
+model User {
+  id            String    @id @default(cuid())
+  tenant_id     String
+  building_id   String?
+  nombre        String
+  documento     String    // Documento identidad (cedula)
+  email         String?
+  telefono      String?
+  rol           String    // superadmin, admin, user
+  estado        String    @default("activo")
+  password_hash String?
+
+  tenant        Tenant    @relation(fields: [tenant_id], references: [id])
+  building      Building?  @relation(fields: [building_id], references: [id])
+  requests      Request[]
+  messages      ChatMessage[]
+}
+
+model Request {
+  id              String    @id @default(cuid())
+  tenant_id       String
+  building_id     String
+  user_id         String
+  tipo_solicitud  String    // certificado, pqr, informe, etc
+  descripcion     String
+  estado          String    @default("recibida") // recibida, en_revision, aprobada, rechazada, cerrada
+  prioridad       String    @default("media")
+  respuesta_admin String?
+  created_at      DateTime  @default(now())
+  updated_at      DateTime  @updatedAt
+
+  tenant          Tenant    @relation(fields: [tenant_id], references: [id])
+  building        Building  @relation(fields: [building_id], references: [id])
+  user            User      @relation(fields: [user_id], references: [id])
+  documents       RequestDocument[]
+  messages        ChatMessage[]
+}
+
+model RequestDocument {
+  id             String    @id @default(cuid())
+  request_id     String
+  nombre_archivo String
+  url_archivo    String
+  tipo_documento String
+  uploaded_by    String    // user_id o admin_id
+  created_at     DateTime  @default(now())
+
+  request        Request   @relation(fields: [request_id], references: [id])
+}
+
+model ChatMessage {
+  id          String   @id @default(cuid())
+  tenant_id   String
+  building_id String
+  user_id     String
+  request_id  String?  // Relacionado con un ticket opcional
+  sender_type String   // bot, user, admin
+  message     String
+  created_at  DateTime @default(now())
+
+  tenant      Tenant   @relation(fields: [tenant_id], references: [id])
+  building    Building @relation(fields: [building_id], references: [id])
+  user        User     @relation(fields: [user_id], references: [id])
+  request     Request? @relation(fields: [request_id], references: [id])
+}
