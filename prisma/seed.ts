@@ -1,9 +1,18 @@
 import { PrismaClient } from '@prisma/client'
+import bcrypt from 'bcryptjs'
 
 const prisma = new PrismaClient()
 
 async function main() {
   console.log('Seeding data...')
+
+  // Limpiar datos
+  await prisma.chatMessage.deleteMany()
+  await prisma.requestDocument.deleteMany()
+  await prisma.request.deleteMany()
+  await prisma.user.deleteMany()
+  await prisma.building.deleteMany()
+  await prisma.tenant.deleteMany()
 
   // 1. Tenants (Clientes)
   const tenant1 = await prisma.tenant.create({
@@ -15,8 +24,16 @@ async function main() {
 
   const tenant2 = await prisma.tenant.create({
     data: {
-      nombre_cliente: 'Administración Global',
+      nombre_cliente: 'Administracion Global',
       tipo_cliente: 'comercial',
+    },
+  })
+
+  // 1.5 Tenant maestro para SuperAdmin
+  const tenantSystem = await prisma.tenant.create({
+    data: {
+      nombre_cliente: 'ACtivos System',
+      tipo_cliente: 'system',
     },
   })
 
@@ -28,7 +45,7 @@ async function main() {
       tenant_id: tenant1.id,
       nombre: 'Edificio Los Pinos',
       direccion: 'Calle 100 # 15-20',
-      ciudad: 'Bogotá',
+      ciudad: 'Bogota',
     },
   })
 
@@ -37,7 +54,7 @@ async function main() {
       tenant_id: tenant1.id,
       nombre: 'Conjunto Residencial El Bosque',
       direccion: 'Carrera 7 # 120-10',
-      ciudad: 'Bogotá',
+      ciudad: 'Bogota',
     },
   })
 
@@ -46,13 +63,27 @@ async function main() {
       tenant_id: tenant2.id,
       nombre: 'Torre Empresarial Norte',
       direccion: 'Avenida 9 # 116-30',
-      ciudad: 'Medellín',
+      ciudad: 'Medellin',
     },
   })
 
   console.log('Buildings created')
 
+  // Hash Password Demo
+  const passwordHash = await bcrypt.hash('Admin123*', 10)
+
   // 3. Admin Users
+  await prisma.user.create({
+    data: {
+      tenant_id: tenantSystem.id,
+      nombre: 'Super Administrador',
+      documento: '90009000',
+      email: 'superadmin@activos.com',
+      rol: 'superadmin',
+      password_hash: passwordHash,
+    },
+  })
+
   await prisma.user.create({
     data: {
       tenant_id: tenant1.id,
@@ -61,6 +92,7 @@ async function main() {
       documento: '10001000',
       email: 'admin.pinos@alfa.com',
       rol: 'admin',
+      password_hash: passwordHash,
     },
   })
 
@@ -72,6 +104,7 @@ async function main() {
       documento: '20002000',
       email: 'admin.bosque@alfa.com',
       rol: 'admin',
+      password_hash: passwordHash,
     },
   })
 
@@ -81,21 +114,22 @@ async function main() {
       building_id: buildingC.id,
       nombre: 'Juan Admin Empresa',
       documento: '30003000',
-      email: 'admin.norte@global.com',
+      email: 'admin.robles@alfa.com',
       rol: 'admin',
+      password_hash: passwordHash,
     },
   })
 
-  console.log('Admins created')
+  console.log('Admins and Superadmin created')
 
-  // 4. Resident Users (6 Residents)
+  // 4. Resident Users (Sin password en MVP)
   const residentsData = [
-    { tenant_id: tenant1.id, building_id: buildingA.id, nombre: 'Ana Residente', documento: '101', rol: 'user' },
-    { tenant_id: tenant1.id, building_id: buildingA.id, nombre: 'Luis Residente', documento: '102', rol: 'user' },
-    { tenant_id: tenant1.id, building_id: buildingB.id, nombre: 'María Propietaria', documento: '103', rol: 'user' },
-    { tenant_id: tenant1.id, building_id: buildingB.id, nombre: 'Jorge Empleado', documento: '104', rol: 'user' },
-    { tenant_id: tenant2.id, building_id: buildingC.id, nombre: 'Empresa A', documento: '105', rol: 'user' },
-    { tenant_id: tenant2.id, building_id: buildingC.id, nombre: 'Empresa B', documento: '106', rol: 'user' }
+    { tenant_id: tenant1.id, building_id: buildingA.id, nombre: 'Ana Residente', documento: '101', email: 'ana.residente.demo@activos.local', telefono: '3000000101', rol: 'user' },
+    { tenant_id: tenant1.id, building_id: buildingA.id, nombre: 'Luis Residente', documento: '102', email: 'luis.residente.demo@activos.local', telefono: '3000000102', rol: 'user' },
+    { tenant_id: tenant1.id, building_id: buildingB.id, nombre: 'Maria Propietaria', documento: '103', email: 'maria.propietaria.demo@activos.local', telefono: '3000000103', rol: 'user' },
+    { tenant_id: tenant1.id, building_id: buildingB.id, nombre: 'Jorge Empleado', documento: '104', email: 'jorge.empleado.demo@activos.local', telefono: '3000000104', rol: 'user' },
+    { tenant_id: tenant2.id, building_id: buildingC.id, nombre: 'Empresa A', documento: '105', email: 'empresa.a.demo@activos.local', telefono: '3000000105', rol: 'user' },
+    { tenant_id: tenant2.id, building_id: buildingC.id, nombre: 'Empresa B', documento: '106', email: 'empresa.b.demo@activos.local', telefono: '3000000106', rol: 'user' }
   ]
 
   for (const resident of residentsData) {

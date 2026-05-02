@@ -1,0 +1,268 @@
+"use client";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { MessageBubble } from "./MessageBubble";
+import { BuildingSelector } from "./BuildingSelector";
+import { ResidentValidationForm } from "./ResidentValidationForm";
+import { OptionsSelector, ChatOption } from "./OptionsSelector";
+import { RequestForm } from "./RequestForm";
+import { UserRequestsList } from "./UserRequestsList";
+import { getActiveBuildings } from "@/actions/buildings";
+import { createRequestFromChat, getUserRequests } from "@/actions/requests";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Button } from "@/components/ui/button";
+import { BotMessageSquare, RefreshCw } from "lucide-react";
+
+type ChatStep = "BUILDING" | "VALIDATION" | "MENU" | "FORM" | "REQUESTS_LIST" | "END";
+
+type ChatMessage = {
+  id: string;
+  sender: "bot" | "user";
+  text: string;
+  component?: React.ReactNode;
+};
+
+type BuildingOption = {
+  id: string;
+  nombre: string;
+};
+
+type ResidentSession = {
+  id: string;
+  nombre: string;
+  tenant_id: string;
+};
+
+type UserRequestSummary = {
+  id: string;
+  tipo_solicitud: string;
+  estado: string;
+  prioridad: string;
+  created_at: Date;
+  respuesta_admin?: string | null;
+};
+
+const createInitialMessages = (): ChatMessage[] => [
+  {
+    id: Math.random().toString(),
+    sender: "bot",
+    text: "ðŸ‘‹ Â¡Hola! Soy tu asistente virtual habitacional.",
+  },
+  {
+    id: Math.random().toString(),
+    sender: "bot",
+    text: "Para personalizar nuestra atenciÃ³n, Â¿podrÃ­as indicarme a quÃ© edificio perteneces?",
+  },
+];
+
+export function ChatBot() {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>(() => createInitialMessages());
+  const [step, setStep] = useState<ChatStep>("BUILDING");
+  const [buildings, setBuildings] = useState<BuildingOption[]>([]);
+  const [selectedBuilding, setSelectedBuilding] = useState<BuildingOption | null>(null);
+  const [user, setUser] = useState<ResidentSession | null>(null);
+  const [selectedRequestType, setSelectedRequestType] = useState<ChatOption | null>(null);
+  const [loadingAction, setLoadingAction] = useState(false);
+  const [myRequests, setMyRequests] = useState<UserRequestSummary[]>([]);
+
+  const addBotMessage = useCallback((text: string, component?: React.ReactNode) => {
+    setMessages((prev) => [
+      ...prev,
+      { id: Math.random().toString(), sender: "bot", text, component },
+    ]);
+  }, []);
+
+  const addUserMessage = useCallback((text: string) => {
+    setMessages((prev) => [
+      ...prev,
+      { id: Math.random().toString(), sender: "user", text },
+    ]);
+  }, []);
+
+  const initChat = useCallback(async () => {
+    setMessages(createInitialMessages());
+    setStep("BUILDING");
+    setUser(null);
+    setSelectedBuilding(null);
+    setLoadingAction(false);
+
+    const res = await getActiveBuildings();
+    if (res.success && res.data) {
+      setBuildings(res.data);
+    } else {
+      addBotMessage(
+        "âš ï¸ Tuvimos un problema tÃ©cnico cargando la agenda de edificios. Por favor recarga el sitio.",
+        <Button size="sm" onClick={() => window.location.reload()}>
+          Recargar
+        </Button>
+      );
+    }
+  }, [addBotMessage]);
+
+  useEffect(() => {
+    const loadBuildings = async () => {
+      const res = await getActiveBuildings();
+      if (res.success && res.data) {
+        setBuildings(res.data);
+      } else {
+        addBotMessage(
+          "âš ï¸ Tuvimos un problema tÃ©cnico cargando la agenda de edificios. Por favor recarga el sitio.",
+          <Button size="sm" onClick={() => window.location.reload()}>
+            Recargar
+          </Button>
+        );
+      }
+    };
+
+    loadBuildings();
+  }, [addBotMessage]);
+
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [messages, step, myRequests]);
+
+  const handleBuildingSelect = (id: string, nombre: string) => {
+    addUserMessage(`SeleccionÃ©: ${nombre}`);
+    setSelectedBuilding({ id, nombre });
+    setStep("VALIDATION");
+    addBotMessage(`Perfecto. Para acceder al sistema privado de ${nombre}, ayÃºdame con tu identificaciÃ³n autorizada:`);
+  };
+
+  const handleValidationSuccess = (userData: ResidentSession) => {
+    setUser(userData);
+    setStep("MENU");
+    addBotMessage(`Â¡Identidad verificada! âœ¨ Bienvenido de vuelta, ${userData.nombre}.`);
+    addBotMessage("Â¿CÃ³mo puedo ayudarte en este momento?");
+  };
+
+  const handleValidationError = (error: string) => {
+    addBotMessage(`âš ï¸ Hubo un detalle: ${error}`);
+  };
+
+  const handleMenuSelect = async (optionId: ChatOption, label: string) => {
+    addUserMessage(label);
+    setSelectedRequestType(optionId);
+
+    if (optionId === "REPORTE_DANO") {
+      setStep("FORM");
+      addBotMessage("Entendido. Por favor describe el daÃ±o o novedad utilizando el siguiente formulario:");
+    } else if (optionId === "CONSULTAR_ESTADO") {
+      setStep("REQUESTS_LIST");
+      setLoadingAction(true);
+      addBotMessage("Buscando en tu historial protegido...");
+
+      const res = await getUserRequests({
+        userId: user!.id,
+        buildingId: selectedBuilding!.id,
+        tenantId: user!.tenant_id,
+      });
+
+      if (res.success && res.data) {
+        setMyRequests(res.data);
+        addBotMessage("Listo! AquÃ­ estÃ¡ el listado oficial de tus procesos actuales y pasados:");
+      } else {
+        addBotMessage("Lo lamento, no pudimos recuperar tu historial en este momento.");
+        setStep("MENU");
+      }
+      setLoadingAction(false);
+    } else {
+      addBotMessage("Esta funciÃ³n se encuentra temporalmente deshabilitada en nuestra versiÃ³n MVP. Â¿Te ayudo con algo mÃ¡s?");
+      setTimeout(() => setStep("MENU"), 1200);
+    }
+  };
+
+  const handleFormSubmit = async (description: string, category: string) => {
+    if (!user || !selectedBuilding) return;
+    setLoadingAction(true);
+    addUserMessage(`Enviando reporte de ${category}...`);
+
+    const res = await createRequestFromChat({
+      tenantId: user.tenant_id,
+      buildingId: selectedBuilding.id,
+      userId: user.id,
+      requestType: selectedRequestType || "REPORTE_DANO",
+      description: `[Cat: ${category}] ${description}`,
+    });
+
+    if (res.success && res.data) {
+      setStep("END");
+      addBotMessage(`âœ… Â¡Radicado con Ã©xito! Tu ticket es el #${res.data.id.slice(0, 8)}.`);
+      addBotMessage("El administrador ha sido notificado oficialmente en el sistema. Puedes consultar el progreso entrando de nuevo a la opciÃ³n 'Consultar Estado'.");
+    } else {
+      addBotMessage(`âš ï¸ Lo sentimos, tuvimos un problema al registrar la solicitud: ${res.error}`);
+      setStep("MENU");
+    }
+    setLoadingAction(false);
+  };
+
+  return (
+    <div className="flex flex-col h-full bg-slate-50/30 relative">
+      <div className="px-6 py-4 border-b bg-white/80 backdrop-blur-md z-10 flex justify-between items-center shadow-sm">
+        <div className="flex items-center space-x-3">
+          <div className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center">
+            <BotMessageSquare className="w-5 h-5 text-blue-600" />
+          </div>
+          <div>
+            <h2 className="font-bold text-slate-800 leading-tight">Asistente Conserje</h2>
+            <div className="flex items-center text-xs text-slate-500">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1.5 animate-pulse"></span>
+              En lÃ­nea
+            </div>
+          </div>
+        </div>
+        <Button variant="ghost" size="icon" onClick={initChat} title="Reiniciar chat" className="text-slate-400 hover:text-slate-900">
+          <RefreshCw className="w-4 h-4" />
+        </Button>
+      </div>
+
+      <ScrollArea className="flex-1 p-4 md:p-6">
+        <div className="flex flex-col space-y-4 pb-4">
+          {messages.map((msg, idx) => (
+            <React.Fragment key={msg.id}>
+              <MessageBubble message={msg.text} sender={msg.sender} />
+              {msg.component && idx === messages.length - 1 && msg.component}
+            </React.Fragment>
+          ))}
+
+          <div className="animate-in fade-in slide-in-from-bottom-2 duration-300">
+            {step === "BUILDING" && <BuildingSelector buildings={buildings} onSelect={handleBuildingSelect} />}
+
+            {step === "VALIDATION" && selectedBuilding && (
+              <ResidentValidationForm buildingId={selectedBuilding.id} onSuccess={handleValidationSuccess} onError={handleValidationError} />
+            )}
+
+            {step === "MENU" && user && (
+              <div className="flex flex-col"><OptionsSelector onSelect={handleMenuSelect} /></div>
+            )}
+
+            {step === "FORM" && (
+              <RequestForm requestType={selectedRequestType!} onSubmit={handleFormSubmit} loading={loadingAction} />
+            )}
+
+            {step === "REQUESTS_LIST" && !loadingAction && (
+              <div className="flex flex-col mt-2">
+                {user && <UserRequestsList requests={myRequests} userId={user.id} />}
+                <Button variant="outline" size="sm" onClick={() => setStep("MENU")} className="mt-4 ml-11 self-start shadow-sm bg-white rounded-xl">
+                  â† Volver al menÃº
+                </Button>
+              </div>
+            )}
+
+            {step === "END" && (
+              <div className="flex flex-col mt-4 ml-11 space-y-2 max-w-[280px]">
+                <Button onClick={() => setStep("MENU")} variant="outline" className="bg-white shadow-sm rounded-xl">Crear otra solicitud</Button>
+                <Button onClick={() => handleMenuSelect("CONSULTAR_ESTADO", "Consultar mis solicitudes")} variant="default" className="bg-slate-900 shadow-sm rounded-xl">Revisar mis solicitudes</Button>
+              </div>
+            )}
+            <div ref={scrollRef} className="h-1 shrink-0" />
+          </div>
+        </div>
+      </ScrollArea>
+      <div className="bg-white p-3 text-center text-[10px] text-slate-400 border-t">
+        Protegido con encriptaciÃ³n End-to-End
+      </div>
+    </div>
+  );
+}
