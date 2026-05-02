@@ -1,6 +1,10 @@
 "use server";
 import prisma from "@/lib/prisma";
 import { getCurrentAdmin } from "@/lib/current-admin";
+import {
+  assertAdminCanAccessRequest,
+  assertValidRequestStatus,
+} from "@/lib/authorization";
 
 export async function getAdminDashboardStats() {
   const admin = await getCurrentAdmin();
@@ -62,54 +66,57 @@ export async function getAdminRequestById({ requestId }: { requestId: string }) 
 }
 
 export async function updateRequestStatus({ requestId, status }: { requestId: string, status: string }) {
-  const admin = await getCurrentAdmin();
-  if (!admin.building_id) throw new Error("Unauthorized");
+  try {
+    const validStatus = assertValidRequestStatus(status);
+    const { admin, request } = await assertAdminCanAccessRequest(requestId);
 
-  const request = await prisma.request.findFirst({ where: { id: requestId, building_id: admin.building_id } });
-  if (!request) throw new Error("Request not found");
+    await prisma.request.update({
+      where: { id: request.id },
+      data: { estado: validStatus }
+    });
 
-  await prisma.request.update({
-    where: { id: requestId },
-    data: { estado: status }
-  });
+    // Notificar en el chat de la solicitud
+    await prisma.chatMessage.create({
+      data: {
+        tenant_id: admin.tenant_id,
+        building_id: admin.building_id,
+        user_id: request.user_id,
+        request_id: request.id,
+        sender_type: "bot",
+        message: `El estado de tu solicitud ha cambiado a: ${validStatus}`
+      }
+    });
 
-  // Notificar en el chat de la solicitud
-  await prisma.chatMessage.create({
-    data: {
-      tenant_id: admin.tenant_id,
-      building_id: admin.building_id,
-      user_id: request.user_id,
-      request_id: requestId,
-      sender_type: "bot",
-      message: `El estado de tu solicitud ha cambiado a: ${status}`
-    }
-  });
-
-  return { success: true };
+    return { success: true };
+  } catch (error) {
+    console.error("Error updating request status:", error);
+    return { success: false, error: "No fue posible actualizar el estado de la solicitud." };
+  }
 }
 
 export async function respondToRequest({ requestId, response }: { requestId: string, response: string }) {
-  const admin = await getCurrentAdmin();
-  if (!admin.building_id) throw new Error("Unauthorized");
+  try {
+    const { admin, request } = await assertAdminCanAccessRequest(requestId);
 
-  const request = await prisma.request.findFirst({ where: { id: requestId, building_id: admin.building_id } });
-  if (!request) throw new Error("Request not found");
+    await prisma.chatMessage.create({
+      data: {
+        tenant_id: admin.tenant_id,
+        building_id: admin.building_id,
+        user_id: request.user_id,
+        request_id: request.id,
+        sender_type: "admin",
+        message: response
+      }
+    });
+    
+    await prisma.request.update({
+      where: { id: request.id },
+      data: { respuesta_admin: response }
+    });
 
-  await prisma.chatMessage.create({
-    data: {
-      tenant_id: admin.tenant_id,
-      building_id: admin.building_id,
-      user_id: request.user_id,
-      request_id: requestId,
-      sender_type: "admin",
-      message: response
-    }
-  });
-  
-  await prisma.request.update({
-    where: { id: requestId },
-    data: { respuesta_admin: response }
-  });
-
-  return { success: true };
+    return { success: true };
+  } catch (error) {
+    console.error("Error responding to request:", error);
+    return { success: false, error: "No fue posible responder la solicitud." };
+  }
 }
