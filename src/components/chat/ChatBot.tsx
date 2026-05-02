@@ -41,24 +41,41 @@ type UserRequestSummary = {
   respuesta_admin?: string | null;
 };
 
+type ChatBotProps = {
+  initialBuildings?: BuildingOption[];
+};
+
+const requestGuidance = [
+  "Certificado de residencia",
+  "Paz y salvo",
+  "Reporte de daños",
+  "Mantenimiento",
+  "Convivencia",
+  "Autorizaciones",
+  "Documentos administrativos",
+  "Otros requerimientos",
+];
+
 const createInitialMessages = (): ChatMessage[] => [
   {
     id: Math.random().toString(),
     sender: "bot",
-    text: "ðŸ‘‹ Â¡Hola! Soy tu asistente virtual habitacional.",
+    text: "Hola. Soy tu asistente virtual habitacional.",
   },
   {
     id: Math.random().toString(),
     sender: "bot",
-    text: "Para personalizar nuestra atenciÃ³n, Â¿podrÃ­as indicarme a quÃ© edificio perteneces?",
+    text: "Para personalizar nuestra atención, indícame a qué edificio perteneces.",
   },
 ];
 
-export function ChatBot() {
+export function ChatBot({ initialBuildings = [] }: ChatBotProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [messages, setMessages] = useState<ChatMessage[]>(() => createInitialMessages());
   const [step, setStep] = useState<ChatStep>("BUILDING");
-  const [buildings, setBuildings] = useState<BuildingOption[]>([]);
+  const [buildings, setBuildings] = useState<BuildingOption[]>(initialBuildings);
+  const [buildingsLoading, setBuildingsLoading] = useState(initialBuildings.length === 0);
+  const [buildingsError, setBuildingsError] = useState<string | null>(null);
   const [selectedBuilding, setSelectedBuilding] = useState<BuildingOption | null>(null);
   const [user, setUser] = useState<ResidentSession | null>(null);
   const [selectedRequestType, setSelectedRequestType] = useState<ChatOption | null>(null);
@@ -79,43 +96,53 @@ export function ChatBot() {
     ]);
   }, []);
 
+  const loadBuildings = useCallback(async () => {
+    setBuildingsLoading(true);
+    setBuildingsError(null);
+
+    try {
+      const res = await getActiveBuildings();
+      if (res.success && res.data) {
+        setBuildings(res.data);
+      } else {
+        setBuildings([]);
+        setBuildingsError(res.error || "No pudimos cargar los edificios activos. Intenta de nuevo.");
+      }
+    } catch {
+      setBuildings([]);
+      setBuildingsError("No pudimos cargar los edificios activos. Intenta de nuevo.");
+    } finally {
+      setBuildingsLoading(false);
+    }
+  }, []);
+
   const initChat = useCallback(async () => {
     setMessages(createInitialMessages());
     setStep("BUILDING");
     setUser(null);
     setSelectedBuilding(null);
+    setSelectedRequestType(null);
     setLoadingAction(false);
-
-    const res = await getActiveBuildings();
-    if (res.success && res.data) {
-      setBuildings(res.data);
-    } else {
-      addBotMessage(
-        "âš ï¸ Tuvimos un problema tÃ©cnico cargando la agenda de edificios. Por favor recarga el sitio.",
-        <Button size="sm" onClick={() => window.location.reload()}>
-          Recargar
-        </Button>
-      );
-    }
-  }, [addBotMessage]);
+    setMyRequests([]);
+    await loadBuildings();
+  }, [loadBuildings]);
 
   useEffect(() => {
-    const loadBuildings = async () => {
-      const res = await getActiveBuildings();
-      if (res.success && res.data) {
-        setBuildings(res.data);
-      } else {
-        addBotMessage(
-          "âš ï¸ Tuvimos un problema tÃ©cnico cargando la agenda de edificios. Por favor recarga el sitio.",
-          <Button size="sm" onClick={() => window.location.reload()}>
-            Recargar
-          </Button>
-        );
-      }
-    };
+    if (initialBuildings.length > 0) return;
 
-    loadBuildings();
-  }, [addBotMessage]);
+    void Promise.resolve().then(loadBuildings);
+  }, [initialBuildings.length, loadBuildings]);
+
+  useEffect(() => {
+    if (!buildingsLoading || step !== "BUILDING") return;
+
+    const timeoutId = window.setTimeout(() => {
+      setBuildingsLoading(false);
+      setBuildingsError("La carga de edificios está tardando más de lo esperado. Intenta de nuevo.");
+    }, 8000);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [buildingsLoading, step]);
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -124,74 +151,74 @@ export function ChatBot() {
   }, [messages, step, myRequests]);
 
   const handleBuildingSelect = (id: string, nombre: string) => {
-    addUserMessage(`SeleccionÃ©: ${nombre}`);
+    addUserMessage(`Seleccioné: ${nombre}`);
     setSelectedBuilding({ id, nombre });
     setStep("VALIDATION");
-    addBotMessage(`Perfecto. Para acceder al sistema privado de ${nombre}, ayÃºdame con tu identificaciÃ³n autorizada:`);
+    addBotMessage(`Perfecto. Para acceder al sistema privado de ${nombre}, ayúdame con tu identificación autorizada.`);
   };
 
   const handleValidationSuccess = (userData: ResidentSession) => {
     setUser(userData);
     setStep("MENU");
-    addBotMessage(`Â¡Identidad verificada! âœ¨ Bienvenido de vuelta, ${userData.nombre}.`);
-    addBotMessage("Â¿CÃ³mo puedo ayudarte en este momento?");
+    addBotMessage(`Identidad verificada. Bienvenido de vuelta, ${userData.nombre}.`);
+    addBotMessage("¿Cómo puedo ayudarte en este momento?");
   };
 
   const handleValidationError = (error: string) => {
-    addBotMessage(`âš ï¸ Hubo un detalle: ${error}`);
+    addBotMessage(`Hubo un detalle: ${error}`);
   };
 
   const handleMenuSelect = async (optionId: ChatOption, label: string) => {
     addUserMessage(label);
     setSelectedRequestType(optionId);
 
-    if (optionId === "REPORTE_DANO") {
-      setStep("FORM");
-      addBotMessage("Entendido. Por favor describe el daÃ±o o novedad utilizando el siguiente formulario:");
-    } else if (optionId === "CONSULTAR_ESTADO") {
+    if (optionId === "CONSULTAR_ESTADO") {
+      if (!user || !selectedBuilding) return;
+
       setStep("REQUESTS_LIST");
       setLoadingAction(true);
       addBotMessage("Buscando en tu historial protegido...");
 
       const res = await getUserRequests({
-        userId: user!.id,
-        buildingId: selectedBuilding!.id,
-        tenantId: user!.tenant_id,
+        userId: user.id,
+        buildingId: selectedBuilding.id,
+        tenantId: user.tenant_id,
       });
 
       if (res.success && res.data) {
         setMyRequests(res.data);
-        addBotMessage("Listo! AquÃ­ estÃ¡ el listado oficial de tus procesos actuales y pasados:");
+        addBotMessage("Listo. Aquí está el listado oficial de tus procesos actuales y pasados:");
       } else {
         addBotMessage("Lo lamento, no pudimos recuperar tu historial en este momento.");
         setStep("MENU");
       }
       setLoadingAction(false);
-    } else {
-      addBotMessage("Esta funciÃ³n se encuentra temporalmente deshabilitada en nuestra versiÃ³n MVP. Â¿Te ayudo con algo mÃ¡s?");
-      setTimeout(() => setStep("MENU"), 1200);
+      return;
     }
+
+    setStep("FORM");
+    addBotMessage("Cuéntame qué necesitas. Incluye ubicación, urgencia y detalles para que administración pueda atenderlo.");
   };
 
   const handleFormSubmit = async (description: string, category: string) => {
     if (!user || !selectedBuilding) return;
     setLoadingAction(true);
-    addUserMessage(`Enviando reporte de ${category}...`);
+    addUserMessage(`Enviando solicitud de ${category}...`);
 
     const res = await createRequestFromChat({
       tenantId: user.tenant_id,
       buildingId: selectedBuilding.id,
       userId: user.id,
       requestType: selectedRequestType || "REPORTE_DANO",
-      description: `[Cat: ${category}] ${description}`,
+      description: `[Categoría: ${category}] ${description}`,
     });
 
     if (res.success && res.data) {
       setStep("END");
-      addBotMessage(`âœ… Â¡Radicado con Ã©xito! Tu ticket es el #${res.data.id.slice(0, 8)}.`);
-      addBotMessage("El administrador ha sido notificado oficialmente en el sistema. Puedes consultar el progreso entrando de nuevo a la opciÃ³n 'Consultar Estado'.");
+      addBotMessage(`Radicado con éxito. Tu ticket es el #${res.data.id.slice(0, 8)}.`);
+      addBotMessage("El administrador fue notificado en el sistema. Puedes consultar el progreso desde la opción Consultar estado.");
     } else {
-      addBotMessage(`âš ï¸ Lo sentimos, tuvimos un problema al registrar la solicitud: ${res.error}`);
+      addBotMessage(`Lo sentimos, tuvimos un problema al registrar la solicitud: ${res.error}`);
       setStep("MENU");
     }
     setLoadingAction(false);
@@ -208,7 +235,7 @@ export function ChatBot() {
             <h2 className="font-bold text-slate-800 leading-tight">Asistente Conserje</h2>
             <div className="flex items-center text-xs text-slate-500">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1.5 animate-pulse"></span>
-              En lÃ­nea
+              En línea
             </div>
           </div>
         </div>
@@ -227,25 +254,43 @@ export function ChatBot() {
           ))}
 
           <div className="animate-in fade-in slide-in-from-bottom-2 duration-300">
-            {step === "BUILDING" && <BuildingSelector buildings={buildings} onSelect={handleBuildingSelect} />}
+            {step === "BUILDING" && (
+              <BuildingSelector
+                buildings={buildings}
+                loading={buildingsLoading}
+                error={buildingsError}
+                onRetry={loadBuildings}
+                onSelect={handleBuildingSelect}
+              />
+            )}
 
             {step === "VALIDATION" && selectedBuilding && (
               <ResidentValidationForm buildingId={selectedBuilding.id} onSuccess={handleValidationSuccess} onError={handleValidationError} />
             )}
 
             {step === "MENU" && user && (
-              <div className="flex flex-col"><OptionsSelector onSelect={handleMenuSelect} /></div>
+              <div className="flex flex-col">
+                <div className="mt-4 ml-11 w-full max-w-[280px] rounded-xl border bg-white p-3 text-xs text-slate-600 shadow-sm">
+                  <p className="mb-2 font-semibold text-slate-800">¿Qué puedes solicitar?</p>
+                  <div className="grid grid-cols-1 gap-1">
+                    {requestGuidance.map((item) => (
+                      <span key={item}>- {item}</span>
+                    ))}
+                  </div>
+                </div>
+                <OptionsSelector onSelect={handleMenuSelect} />
+              </div>
             )}
 
             {step === "FORM" && (
-              <RequestForm requestType={selectedRequestType!} onSubmit={handleFormSubmit} loading={loadingAction} />
+              <RequestForm requestType={selectedRequestType || "REPORTE_DANO"} onSubmit={handleFormSubmit} loading={loadingAction} />
             )}
 
             {step === "REQUESTS_LIST" && !loadingAction && (
               <div className="flex flex-col mt-2">
                 {user && <UserRequestsList requests={myRequests} userId={user.id} />}
                 <Button variant="outline" size="sm" onClick={() => setStep("MENU")} className="mt-4 ml-11 self-start shadow-sm bg-white rounded-xl">
-                  â† Volver al menÃº
+                  Volver al menú
                 </Button>
               </div>
             )}
@@ -261,7 +306,7 @@ export function ChatBot() {
         </div>
       </ScrollArea>
       <div className="bg-white p-3 text-center text-[10px] text-slate-400 border-t">
-        Protegido con encriptaciÃ³n End-to-End
+        Protegido con encriptación End-to-End
       </div>
     </div>
   );

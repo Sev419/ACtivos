@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -15,15 +15,32 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const normalizedEmail = email.trim();
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.has("email") || params.has("password")) {
+      router.replace("/login");
+    }
+  }, [router]);
+
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    const formData = new FormData(e.currentTarget);
+    const formEmail = String(formData.get("email") || normalizedEmail).trim();
+    const formPassword = String(formData.get("password") || password);
+
+    if (!formEmail || !formPassword) {
+      setError("Ingresa correo y contraseña para continuar.");
+      return;
+    }
+
     setLoading(true);
     setError("");
 
     const res = await signIn("credentials", {
-      email,
-      password,
+      email: formEmail,
+      password: formPassword,
       redirect: false,
     });
 
@@ -51,7 +68,7 @@ export default function LoginPage() {
           </p>
         </div>
         
-        <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
+        <form className="mt-8 space-y-6" method="post" onSubmit={handleSubmit}>
           {error && (
             <div className="bg-red-50 text-red-600 p-3 rounded-lg text-sm border border-red-100 text-center">
               {error}
@@ -71,6 +88,7 @@ export default function LoginPage() {
                    placeholder="admin@alfa.com"
                    value={email}
                    onChange={(e) => setEmail(e.target.value)}
+                   onInput={(e) => setEmail(e.currentTarget.value)}
                  />
               </div>
             </div>
@@ -87,6 +105,7 @@ export default function LoginPage() {
                    placeholder="••••••••"
                    value={password}
                    onChange={(e) => setPassword(e.target.value)}
+                   onInput={(e) => setPassword(e.currentTarget.value)}
                  />
               </div>
             </div>
@@ -95,10 +114,10 @@ export default function LoginPage() {
           <div>
             <Button
               type="submit"
-              disabled={loading || !email || !password}
+              disabled={loading}
               className="w-full h-12 text-md font-medium rounded-xl bg-slate-900 hover:bg-slate-800 shadow-lg shadow-slate-900/20"
             >
-              {loading ? "Ingresando..." : "Ingresar Platuforma"}
+              {loading ? "Ingresando..." : "Ingresar Plataforma"}
             </Button>
           </div>
         </form>

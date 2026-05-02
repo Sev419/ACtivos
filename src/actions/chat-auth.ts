@@ -20,6 +20,6 @@ export async function validateResident({
     return { success: true, data: user };
   } catch (error) {
     console.error("Error validating resident:", error);
-    return { success: false, error: "Credenciales invÃ¡lidas o no pertenece a este edificio." };
+    return { success: false, error: "Credenciales inválidas o no pertenece a este edificio." };
   }
 }

@@ -1,12 +1,23 @@
 import { ChatBot } from "@/components/chat/ChatBot";
 import { Button } from "@/components/ui/button";
+import prisma from "@/lib/prisma";
 import { ArrowLeft, ShieldCheck, Zap, HeadphonesIcon } from "lucide-react";
 import Link from "next/link";
 
-export default function ChatPage() {
+export default async function ChatPage() {
+  const initialBuildings = await prisma.building.findMany({
+    where: { estado: "activo" },
+    select: {
+      id: true,
+      nombre: true,
+    },
+    orderBy: {
+      nombre: "asc",
+    },
+  });
+
   return (
     <div className="min-h-screen bg-slate-100 font-sans flex flex-col md:flex-row">
-      {/* Sidebar de Contexto / Información para el residente */}
       <div className="w-full md:w-1/3 xl:w-1/4 bg-slate-900 border-r border-slate-800 p-8 flex flex-col text-slate-300">
         <Link href="/">
           <Button variant="ghost" className="text-slate-400 hover:text-white px-0 hover:bg-transparent mb-8">
@@ -53,11 +64,10 @@ export default function ChatPage() {
         <p className="text-[10px] text-slate-500 text-center mt-6">Sistema protegido por ACtivos Pro.</p>
       </div>
 
-      {/* Área Principal del Chatбот */}
       <div className="flex-1 flex flex-col bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] bg-slate-50 relative">
         <div className="flex-1 p-0 md:p-6 lg:p-12 flex justify-center items-center">
           <div className="w-full max-w-xl h-[90vh] md:h-full bg-white md:rounded-2xl shadow-xl overflow-hidden border border-slate-200/60 ring-1 ring-slate-900/5 flex flex-col relative z-10 animate-in slide-in-from-bottom-8 duration-700">
-             <ChatBot />
+            <ChatBot initialBuildings={initialBuildings} />
           </div>
         </div>
       </div>

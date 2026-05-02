@@ -25,7 +25,10 @@ export function ResidentValidationForm({ buildingId, onSuccess, onError }: Resid
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!document) return;
+    if (!document.trim() || !emailOrPhone.trim()) {
+      onError("Ingresa documento y correo o teléfono registrado.");
+      return;
+    }
     setLoading(true);
     
     const res = await validateResident({ buildingId, document, emailOrPhone });
@@ -53,17 +56,17 @@ export function ResidentValidationForm({ buildingId, onSuccess, onError }: Resid
         />
       </div>
       <div className="space-y-1">
-        <Label htmlFor="email" className="text-xs">Correo o Teléfono (Opcional MVP)</Label>
+        <Label htmlFor="email" className="text-xs">Correo o teléfono registrado</Label>
         <Input 
           id="email" 
           type="text" 
-          placeholder="Para mayor seguridad" 
+          placeholder="Correo o teléfono registrado" 
           className="h-8 text-sm"
           value={emailOrPhone}
           onChange={(e) => setEmailOrPhone(e.target.value)}
         />
       </div>
-      <Button type="submit" size="sm" className="w-full bg-slate-900" disabled={loading}>
+      <Button type="submit" size="sm" className="w-full bg-slate-900" disabled={loading || !document.trim() || !emailOrPhone.trim()}>
         {loading ? "Validando..." : "Validar"}
       </Button>
     </form>
