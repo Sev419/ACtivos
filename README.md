@@ -1,91 +1,193 @@
-# ACtivos - SaaS de Gestión de Propiedades y Edificios (MVP)
+# ACtivos
 
-Este repositorio contiene la versión estable del MVP (Mínimo Producto Viable) de ACtivos, una plataforma multi-tenant diseñada para manejar eficientemente requerimientos residenciales, incidentes y documentos mediante un flujo asíncrono y automatizado.
+ACtivos es un MVP SaaS multi-tenant para administración de edificios. Permite que residentes creen y consulten solicitudes desde un chatbot, mientras los administradores gestionan tickets, residentes, documentos y alertas desde un panel privado.
 
-![Estado](https://img.shields.io/badge/Estado-MVP_Finalizado-brightgreen)
-![Seguridad](https://img.shields.io/badge/Auth-NextAuth.js_v4-blue)
-![Framework](https://img.shields.io/badge/Next.js-16_App_Router-black)
+El proyecto está en estado **predeploy**: el MVP local está funcional, con build y lint limpios. Antes de producción real queda pendiente migrar la base de datos a PostgreSQL y mover los documentos a storage externo.
 
----
+## Stack técnico
 
-## 🏢 Arquitectura Multi-tenant
-Todo el sistema está estructurado bajo una jerarquía restrictiva en la cual todas las inserciones y lecturas respetan esta validación en el Backend (Server Actions):
+- Next.js 16 App Router
+- React 19
+- TypeScript
+- Prisma 5
+- SQLite en desarrollo local
+- NextAuth v4 para autenticación administrativa
+- bcryptjs para hash de contraseñas
+- Tailwind CSS v4
+- Componentes estilo shadcn/ui
 
-- **Tenant:** La compañía inmobiliaria o cliente global.
-- **Building (Edificio):** Centro operacional individual dentro del Tenant.
-- Cada administrador y cada residente está fuertemente acoplado a ambos, impidiendo el cruce de datos y peticiones. Todos los Server Actions consumen el JWT de manera server-side (`getCurrentAdmin()`).
+## Funcionalidades principales
 
----
+- Chatbot residente en `/chat`.
+- Validación residente robusta con edificio, código de usuario o documento, correo o celular, y contraseña.
+- Creación de solicitudes por subflujos:
+  - Reportar daño o mantenimiento
+  - Solicitar documentos
+  - Solicitud de convivencia
+  - Autorización o ingreso
+  - Contactar administración
+  - Consultar mis solicitudes
+- Panel admin protegido por NextAuth en `/admin`.
+- Bandejas administrativas por estado:
+  - Entrantes
+  - En trámite
+  - Historial
+- Ruta guiada de gestión en el detalle del ticket.
+- Gestión de residentes desde `/admin/residents`.
+- Documentos por solicitud con validación multi-tenant.
+- Alertas visuales y sonoras opcionales para solicitudes nuevas.
+- Seguridad multi-tenant en Server Actions mediante scope por tenant y edificio.
 
-## 🚀 Funcionalidades Principales
+## Requisitos
 
-### 1. Conserje Virtual Asíncrono (Interfaz Residente)
-*   Ubicado en `/chat`, un bot in-browser guía a los usuarios.
-*   Autenticación sencilla (por CC/Documento) orientada a UX ágil y sin fricción.
-*   Radicación guiada de novedades con número de ticket inmediato.
-*   Capacidad para **Consultar el Estado Histórico** de sus reclamos desde el mismo chat, descargando documentos anexos al momento.
+- Node.js 20 recomendado.
+- npm.
+- SQLite para desarrollo local.
+- Variables de entorno configuradas en `.env`.
 
-### 2. Panel Administrativo Inmobiliario
-*   Módulo super-restringido en `/admin`, protegido mediante NextAuth y **Bcrypt** hashing.
-*   **Dashboard Estadístico:** Analiza métricas vivas de atención y capacidad operativa.
-*   **Gestor de Novedades:** Lista rápida y enrutamiento automatizado.
-*   **Gestión Documental Completa:** Archivos locales con protección de Tenant integrados de forma nativa.
+## Variables de entorno
 
----
+Copia `.env.example` a `.env` y configura los valores locales:
 
-## 🏗️ Stack Tecnológico
+```env
+DATABASE_URL="file:./dev.db"
+NEXTAUTH_URL="http://localhost:3000"
+NEXTAUTH_SECRET="replace-with-a-secure-random-secret"
+```
 
-*   **Core:** Next.js 16+ (App Router), React 19, TypeScript.
-*   **Seguridad:** NextAuth.js v4, Middleware nativo `(proxy.ts)`, Bcrypt.js.
-*   **Diseño:** Tailwind CSS v4, shadcn/ui.
-*   **Almacenamiento de Datos:** SQLite (Prisma ORM) listo para migración PostgreSQL.
+Variables requeridas:
 
----
+- `DATABASE_URL`: URL de conexión Prisma. En local usa SQLite.
+- `NEXTAUTH_URL`: URL base de la app para NextAuth.
+- `NEXTAUTH_SECRET`: secreto obligatorio para firmar sesiones JWT. No debe subirse al repositorio.
 
-## 💻 Guía de Despliegue Local
+## Instalación local
 
-### 1. Requerimientos
-Asegúrate de clonar el proyecto, luego configurar tu `.env` guiándote del `.env.example` para que existan de manera explícita:
-`NEXTAUTH_SECRET`, `NEXTAUTH_URL` y `DATABASE_URL`.
-
-### 2. Instalación e Inicialización
 ```bash
 npm install
-npx prisma generate
-npx prisma db push
-npx prisma db seed
+cp .env.example .env
+npm run prisma:generate
+npm run prisma:migrate
+npm run prisma:seed
 npm run dev
 ```
 
-La aplicación estará levantada en `http://localhost:3000`.
+En Windows PowerShell, si no usas `cp`:
 
----
+```powershell
+Copy-Item .env.example .env
+```
 
-## 🔑 Credenciales Demo (Fase 7 Aplicada)
-Al ejecutar el seed, los contrafuegos bcrypt encriptan contraseñas robustas preestablecidas.
-Para **Administración (`localhost:3000/login`)**:
+La aplicación local queda disponible en:
 
-> **Contraseña universal para todas las cuentas admin:** `Admin123*`
+```text
+http://localhost:3000
+```
+
+## Scripts disponibles
+
+```bash
+npm run dev              # servidor de desarrollo
+npm run build            # build de producción
+npm run start            # inicia build de producción
+npm run lint             # ESLint
+npm run prisma:generate  # genera Prisma Client
+npm run prisma:migrate   # aplica migraciones en desarrollo
+npm run prisma:deploy    # aplica migraciones en deploy
+npm run prisma:seed      # carga datos demo
+npm run prisma:studio    # abre Prisma Studio
+```
+
+## Credenciales demo
+
+Estos datos son ficticios y solo deben usarse en desarrollo o demo.
+
+### Administradores
+
+Ruta: `/login`
+
+Contraseña demo para administradores:
+
+```text
+Admin123*
+```
 
 Cuentas:
-1. `superadmin@activos.com` *(Rol: Superadmin)*
-2. `admin.pinos@alfa.com` *(Edificio Los Pinos)*
-3. `admin.robles@alfa.com` *(Torre Empresarial Norte)*
-4. `admin.bosque@alfa.com` *(Conjunto Res. El Bosque)*
 
-Para el **Residente (`localhost:3000/chat`)**:
-*   Ingresa el documento `101`, `102` o `103` e indica Edificio Los Pinos.
+- `superadmin@activos.com`
+- `admin.pinos@alfa.com`
+- `admin.bosque@alfa.com`
+- `admin.robles@alfa.com`
 
----
+### Residentes
 
-## ⚠️ Advertencias Adicionales
-- La conexión a Auth funciona correctamente con variables definidas en `.env`. 
-- **Almacenamiento Local:** Los documentos van a `/public/uploads/requests/` de manera temporal en vez de un entorno S3 de producción.
-- **SQLite en Desarrollo:** Toda la BD utiliza esquema de ficheros flat `dev.db`.
+Ruta: `/chat`
 
----
+Contraseña demo para residentes:
 
-## 🗺️ Roadmap a Futuro
-- [ ] Escenario de Integración Completa de IA para triage documental de daños.
-- [ ] Módulo WhatsApp Graph API para el bot integrado.
-- [ ] Migración completa de SQLite al Pool de PostgreSQL.
+```text
+Residente123*
+```
+
+Ejemplos:
+
+- Edificio Los Pinos:
+  - Código: `PINOS-101`
+  - Documento: `101`
+  - Contacto: `ana.residente.demo@activos.local`
+- Edificio Los Pinos:
+  - Código: `PINOS-102`
+  - Documento: `102`
+  - Contacto: `luis.residente.demo@activos.local`
+- Conjunto Residencial El Bosque:
+  - Código: `BOSQUE-103`
+  - Documento: `103`
+  - Contacto: `maria.propietaria.demo@activos.local`
+
+## Rutas principales
+
+- `/`: landing pública.
+- `/chat`: portal residente.
+- `/login`: login administrativo.
+- `/admin`: dashboard administrativo.
+- `/admin/requests`: bandejas de solicitudes.
+- `/admin/requests/[id]`: detalle y gestión de ticket.
+- `/admin/residents`: gestión de residentes.
+
+## Flujo E2E recomendado
+
+1. Entrar a `/chat`.
+2. Seleccionar edificio.
+3. Validar residente con código/documento, contacto y contraseña.
+4. Crear ticket documental.
+5. Crear ticket de mantenimiento.
+6. Consultar historial como residente.
+7. Entrar a `/login` como admin del edificio.
+8. Revisar tickets nuevos en Entrantes.
+9. Abrir un ticket y seguir la ruta de gestión.
+10. Cambiar estado a En revisión.
+11. Responder al residente.
+12. Cerrar el ticket.
+13. Confirmar que sale de Entrantes y aparece en Historial.
+14. Verificar que otro admin no pueda ver tickets ni residentes ajenos.
+
+## Advertencias predeploy
+
+- SQLite es solo para desarrollo local o demo. Para producción se recomienda PostgreSQL.
+- `public/uploads` es almacenamiento local temporal. En producción se debe usar storage externo como Vercel Blob, Supabase Storage, Cloudflare R2 o S3.
+- `prisma/seed.ts` es destructivo: borra datos antes de crear demo. No debe ejecutarse contra producción.
+- `.env` nunca debe subirse al repositorio.
+- `.env.example` debe contener solo placeholders seguros.
+- Las credenciales demo no son credenciales productivas.
+
+## Estado de despliegue
+
+Estado actual: **predeploy**.
+
+Pendiente antes de producción:
+
+- Migrar SQLite a PostgreSQL.
+- Crear migraciones completas para deploy fresh.
+- Migrar documentos de filesystem local a storage externo.
+- Separar seed demo de cualquier operación productiva.
+- Ejecutar smoke E2E en staging.
