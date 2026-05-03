@@ -28,6 +28,44 @@ export async function getAdminDashboardStats() {
   return { success: true, data: { total, recibidas, enRevision, cerradas, rechazadas, ultimasSolicitudes } };
 }
 
+export async function getAdminIncomingRequestsSummary() {
+  try {
+    const admin = await getCurrentAdmin();
+    if (!admin.building_id) throw new Error("Unauthorized");
+
+    const filter = {
+      tenant_id: admin.tenant_id,
+      building_id: admin.building_id,
+      estado: "recibida",
+    };
+
+    const [count, latestRequest] = await Promise.all([
+      prisma.request.count({ where: filter }),
+      prisma.request.findFirst({
+        where: filter,
+        orderBy: { created_at: "desc" },
+        select: {
+          id: true,
+          created_at: true,
+          tipo_solicitud: true,
+          user: { select: { nombre: true } },
+        },
+      }),
+    ]);
+
+    return {
+      success: true,
+      data: {
+        count,
+        latestRequest,
+        checkedAt: new Date(),
+      },
+    };
+  } catch {
+    return { success: false, error: "No fue posible consultar solicitudes entrantes." };
+  }
+}
+
 export async function getAdminRequests({ statusFilter }: { statusFilter?: string } = {}) {
   const admin = await getCurrentAdmin();
   if (!admin.building_id) throw new Error("Unauthorized");

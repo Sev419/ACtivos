@@ -1,6 +1,7 @@
 import { getCurrentAdmin } from "@/lib/current-admin";
 import Link from "next/link";
 import { LogoutButton } from "@/components/admin/LogoutButton";
+import { AdminRequestAlerts } from "@/components/admin/AdminRequestAlerts";
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   let admin;
@@ -27,6 +28,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           <Link href="/admin/requests" className="block px-3 py-2 rounded-md hover:bg-slate-800 transition">
             Solicitudes
           </Link>
+          <Link href="/admin/residents" className="block px-3 py-2 rounded-md hover:bg-slate-800 transition">
+            Residentes
+          </Link>
         </nav>
         <div className="mt-auto border-t border-slate-700 pt-4">
           <p className="text-sm text-white font-medium">{admin.nombre}</p>
@@ -38,6 +42,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       {/* Main Content */}
       <main className="flex-1 p-8 overflow-auto">
         <div className="max-w-6xl mx-auto">
+          <AdminRequestAlerts />
           {children}
         </div>
       </main>

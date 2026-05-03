@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { BotMessageSquare, RefreshCw } from "lucide-react";
 
 type ChatStep = "BUILDING" | "VALIDATION" | "MENU" | "FORM" | "REQUESTS_LIST" | "END";
+type RequestFlow = Exclude<ChatOption, "CONSULTAR_ESTADO">;
 
 type ChatMessage = {
   id: string;
@@ -30,6 +31,14 @@ type ResidentSession = {
   id: string;
   nombre: string;
   tenant_id: string;
+  building_id: string | null;
+  documento: string;
+  email: string | null;
+  telefono: string | null;
+  codigo_usuario: string | null;
+  unidad: string | null;
+  canal_notificacion_preferido: string | null;
+  must_change_password: boolean;
 };
 
 type UserRequestSummary = {
@@ -46,15 +55,19 @@ type ChatBotProps = {
 };
 
 const requestGuidance = [
-  "Certificado de residencia",
-  "Paz y salvo",
-  "Reporte de daños",
-  "Mantenimiento",
-  "Convivencia",
-  "Autorizaciones",
-  "Documentos administrativos",
-  "Otros requerimientos",
+  "Documentos: certificados, paz y salvo, reglamentos e información administrativa.",
+  "Mantenimiento: daños, reparaciones, fallas o zonas comunes.",
+  "Convivencia: situaciones vecinales, ruido, mascotas o uso de espacios.",
+  "Autorizaciones: visitantes, proveedores, mudanzas o ingresos temporales.",
 ];
+
+const flowIntro: Record<RequestFlow, string> = {
+  MANTENIMIENTO: "Vamos a crear un reporte de daño o mantenimiento con ubicación, urgencia y detalle técnico.",
+  DOCUMENTOS: "Vamos a solicitar un documento. Elige el documento, motivo, destino y canal preferido.",
+  CONVIVENCIA: "Vamos a registrar una solicitud de convivencia con contexto suficiente para administración.",
+  AUTORIZACION: "Vamos a registrar una autorización o ingreso temporal con la información necesaria.",
+  CONTACTO_ADMIN: "Vamos a enviar un mensaje claro a administración.",
+};
 
 const createInitialMessages = (): ChatMessage[] => [
   {
@@ -69,6 +82,10 @@ const createInitialMessages = (): ChatMessage[] => [
   },
 ];
 
+function isRequestFlow(option: ChatOption): option is RequestFlow {
+  return option !== "CONSULTAR_ESTADO";
+}
+
 export function ChatBot({ initialBuildings = [] }: ChatBotProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [messages, setMessages] = useState<ChatMessage[]>(() => createInitialMessages());
@@ -78,7 +95,7 @@ export function ChatBot({ initialBuildings = [] }: ChatBotProps) {
   const [buildingsError, setBuildingsError] = useState<string | null>(null);
   const [selectedBuilding, setSelectedBuilding] = useState<BuildingOption | null>(null);
   const [user, setUser] = useState<ResidentSession | null>(null);
-  const [selectedRequestType, setSelectedRequestType] = useState<ChatOption | null>(null);
+  const [selectedRequestType, setSelectedRequestType] = useState<RequestFlow | null>(null);
   const [loadingAction, setLoadingAction] = useState(false);
   const [myRequests, setMyRequests] = useState<UserRequestSummary[]>([]);
 
@@ -161,7 +178,10 @@ export function ChatBot({ initialBuildings = [] }: ChatBotProps) {
     setUser(userData);
     setStep("MENU");
     addBotMessage(`Identidad verificada. Bienvenido de vuelta, ${userData.nombre}.`);
-    addBotMessage("¿Cómo puedo ayudarte en este momento?");
+    if (userData.must_change_password) {
+      addBotMessage("Tu contraseña es temporal. Próximamente deberás actualizarla desde tu perfil.");
+    }
+    addBotMessage("Elige el tipo de gestión que necesitas. Cada opción abrirá un flujo específico.");
   };
 
   const handleValidationError = (error: string) => {
@@ -170,11 +190,11 @@ export function ChatBot({ initialBuildings = [] }: ChatBotProps) {
 
   const handleMenuSelect = async (optionId: ChatOption, label: string) => {
     addUserMessage(label);
-    setSelectedRequestType(optionId);
 
     if (optionId === "CONSULTAR_ESTADO") {
       if (!user || !selectedBuilding) return;
 
+      setSelectedRequestType(null);
       setStep("REQUESTS_LIST");
       setLoadingAction(true);
       addBotMessage("Buscando en tu historial protegido...");
@@ -196,32 +216,41 @@ export function ChatBot({ initialBuildings = [] }: ChatBotProps) {
       return;
     }
 
-    setStep("FORM");
-    addBotMessage("Cuéntame qué necesitas. Incluye ubicación, urgencia y detalles para que administración pueda atenderlo.");
+    if (isRequestFlow(optionId)) {
+      setSelectedRequestType(optionId);
+      setStep("FORM");
+      addBotMessage(flowIntro[optionId]);
+    }
   };
 
   const handleFormSubmit = async (description: string, category: string) => {
-    if (!user || !selectedBuilding) return;
+    if (!user || !selectedBuilding || !selectedRequestType) return;
     setLoadingAction(true);
-    addUserMessage(`Enviando solicitud de ${category}...`);
+    addUserMessage(`Enviando: ${category}`);
 
     const res = await createRequestFromChat({
       tenantId: user.tenant_id,
       buildingId: selectedBuilding.id,
       userId: user.id,
-      requestType: selectedRequestType || "REPORTE_DANO",
-      description: `[Categoría: ${category}] ${description}`,
+      requestType: selectedRequestType,
+      description,
     });
 
     if (res.success && res.data) {
       setStep("END");
       addBotMessage(`Radicado con éxito. Tu ticket es el #${res.data.id.slice(0, 8)}.`);
-      addBotMessage("El administrador fue notificado en el sistema. Puedes consultar el progreso desde la opción Consultar estado.");
+      addBotMessage("El administrador fue notificado en el sistema. Puedes consultar el progreso desde Consultar mis solicitudes.");
     } else {
       addBotMessage(`Lo sentimos, tuvimos un problema al registrar la solicitud: ${res.error}`);
       setStep("MENU");
     }
     setLoadingAction(false);
+  };
+
+  const returnToMenu = () => {
+    setSelectedRequestType(null);
+    setStep("MENU");
+    addBotMessage("Volvimos al menú principal. Elige la gestión que necesitas.");
   };
 
   return (
@@ -270,7 +299,7 @@ export function ChatBot({ initialBuildings = [] }: ChatBotProps) {
 
             {step === "MENU" && user && (
               <div className="flex flex-col">
-                <div className="mt-4 ml-11 w-full max-w-[280px] rounded-xl border bg-white p-3 text-xs text-slate-600 shadow-sm">
+                <div className="mt-4 ml-11 w-full max-w-[300px] rounded-xl border bg-white p-3 text-xs text-slate-600 shadow-sm">
                   <p className="mb-2 font-semibold text-slate-800">¿Qué puedes solicitar?</p>
                   <div className="grid grid-cols-1 gap-1">
                     {requestGuidance.map((item) => (
@@ -282,8 +311,8 @@ export function ChatBot({ initialBuildings = [] }: ChatBotProps) {
               </div>
             )}
 
-            {step === "FORM" && (
-              <RequestForm requestType={selectedRequestType || "REPORTE_DANO"} onSubmit={handleFormSubmit} loading={loadingAction} />
+            {step === "FORM" && selectedRequestType && (
+              <RequestForm requestType={selectedRequestType} onSubmit={handleFormSubmit} onCancel={returnToMenu} loading={loadingAction} />
             )}
 
             {step === "REQUESTS_LIST" && !loadingAction && (

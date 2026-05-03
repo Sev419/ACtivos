@@ -36,21 +36,34 @@ model Building {
 }
 
 model User {
-  id            String    @id @default(cuid())
-  tenant_id     String
-  building_id   String?
-  nombre        String
-  documento     String    // Documento identidad (cedula)
-  email         String?
-  telefono      String?
-  rol           String    // superadmin, admin, user
-  estado        String    @default("activo")
-  password_hash String?
+  id                             String    @id @default(cuid())
+  tenant_id                      String
+  building_id                    String?
+  nombre                         String
+  documento                      String    // Documento identidad (cedula)
+  email                          String?
+  telefono                       String?
+  rol                            String    // superadmin, admin, user
+  estado                         String    @default("activo")
+  password_hash                  String?
+  codigo_usuario                 String?
+  unidad                         String?
+  canal_notificacion_preferido   String?
+  must_change_password           Boolean   @default(true)
+  password_reset_at              DateTime?
+  last_login_at                  DateTime?
+  created_at                     DateTime  @default(now())
+  updated_at                     DateTime  @updatedAt
 
-  tenant        Tenant    @relation(fields: [tenant_id], references: [id])
-  building      Building?  @relation(fields: [building_id], references: [id])
-  requests      Request[]
-  messages      ChatMessage[]
+  tenant                         Tenant    @relation(fields: [tenant_id], references: [id])
+  building                       Building? @relation(fields: [building_id], references: [id])
+  requests                       Request[]
+  messages                       ChatMessage[]
+
+  @@unique([tenant_id, building_id, documento])
+  @@unique([tenant_id, building_id, codigo_usuario])
+  @@index([tenant_id, building_id, rol, estado])
+  @@index([tenant_id, building_id, unidad])
 }
 
 model Request {

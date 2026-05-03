@@ -23,6 +23,28 @@ type ResidentRequestParams = {
   requestId: string;
 };
 
+type ScopedResidentAvailabilityParams = {
+  tenantId: string;
+  buildingId: string;
+  excludeResidentId?: string;
+};
+
+type ResidentCodeAvailabilityParams = ScopedResidentAvailabilityParams & {
+  codigoUsuario: string;
+};
+
+type ResidentDocumentAvailabilityParams = ScopedResidentAvailabilityParams & {
+  documento: string;
+};
+
+type ResidentEmailAvailabilityParams = ScopedResidentAvailabilityParams & {
+  email: string;
+};
+
+type ResidentPhoneAvailabilityParams = ScopedResidentAvailabilityParams & {
+  telefono: string;
+};
+
 type CurrentAdmin = Awaited<ReturnType<typeof getCurrentAdmin>>;
 type CurrentAdminWithBuilding = CurrentAdmin & { building_id: string };
 
@@ -79,6 +101,110 @@ export async function assertAdminCanAccessDocument(documentId: string) {
   }
 
   return { admin, document };
+}
+
+export async function assertAdminCanAccessResident(residentId: string) {
+  const admin = await getCurrentAdmin();
+  assertAdminHasBuilding(admin);
+
+  const resident = await prisma.user.findFirst({
+    where: {
+      id: residentId,
+      tenant_id: admin.tenant_id,
+      building_id: admin.building_id,
+      rol: "user",
+    },
+  });
+
+  if (!resident) {
+    throw new Error("Resident not found for this admin scope.");
+  }
+
+  return { admin, resident };
+}
+
+export async function assertResidentCodeAvailable({
+  tenantId,
+  buildingId,
+  codigoUsuario,
+  excludeResidentId,
+}: ResidentCodeAvailabilityParams) {
+  const existingResident = await prisma.user.findFirst({
+    where: {
+      tenant_id: tenantId,
+      building_id: buildingId,
+      rol: "user",
+      codigo_usuario: codigoUsuario,
+      ...(excludeResidentId ? { id: { not: excludeResidentId } } : {}),
+    },
+  });
+
+  if (existingResident) {
+    throw new Error("Resident code already exists.");
+  }
+}
+
+export async function assertResidentDocumentAvailable({
+  tenantId,
+  buildingId,
+  documento,
+  excludeResidentId,
+}: ResidentDocumentAvailabilityParams) {
+  const existingResident = await prisma.user.findFirst({
+    where: {
+      tenant_id: tenantId,
+      building_id: buildingId,
+      rol: "user",
+      documento,
+      ...(excludeResidentId ? { id: { not: excludeResidentId } } : {}),
+    },
+  });
+
+  if (existingResident) {
+    throw new Error("Resident document already exists.");
+  }
+}
+
+export async function assertResidentEmailAvailable({
+  tenantId,
+  buildingId,
+  email,
+  excludeResidentId,
+}: ResidentEmailAvailabilityParams) {
+  const existingResident = await prisma.user.findFirst({
+    where: {
+      tenant_id: tenantId,
+      building_id: buildingId,
+      rol: "user",
+      email,
+      ...(excludeResidentId ? { id: { not: excludeResidentId } } : {}),
+    },
+  });
+
+  if (existingResident) {
+    throw new Error("Resident email already exists.");
+  }
+}
+
+export async function assertResidentPhoneAvailable({
+  tenantId,
+  buildingId,
+  telefono,
+  excludeResidentId,
+}: ResidentPhoneAvailabilityParams) {
+  const existingResident = await prisma.user.findFirst({
+    where: {
+      tenant_id: tenantId,
+      building_id: buildingId,
+      rol: "user",
+      telefono,
+      ...(excludeResidentId ? { id: { not: excludeResidentId } } : {}),
+    },
+  });
+
+  if (existingResident) {
+    throw new Error("Resident phone already exists.");
+  }
 }
 
 export async function assertResidentCanAccessRequest({

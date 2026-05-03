@@ -71,6 +71,7 @@ async function main() {
 
   // Hash Password Demo
   const passwordHash = await bcrypt.hash('Admin123*', 10)
+  const residentPasswordHash = await bcrypt.hash('Residente123*', 10)
 
   // 3. Admin Users
   await prisma.user.create({
@@ -122,14 +123,98 @@ async function main() {
 
   console.log('Admins and Superadmin created')
 
-  // 4. Resident Users (Sin password en MVP)
+  // 4. Resident Users
   const residentsData = [
-    { tenant_id: tenant1.id, building_id: buildingA.id, nombre: 'Ana Residente', documento: '101', email: 'ana.residente.demo@activos.local', telefono: '3000000101', rol: 'user' },
-    { tenant_id: tenant1.id, building_id: buildingA.id, nombre: 'Luis Residente', documento: '102', email: 'luis.residente.demo@activos.local', telefono: '3000000102', rol: 'user' },
-    { tenant_id: tenant1.id, building_id: buildingB.id, nombre: 'Maria Propietaria', documento: '103', email: 'maria.propietaria.demo@activos.local', telefono: '3000000103', rol: 'user' },
-    { tenant_id: tenant1.id, building_id: buildingB.id, nombre: 'Jorge Empleado', documento: '104', email: 'jorge.empleado.demo@activos.local', telefono: '3000000104', rol: 'user' },
-    { tenant_id: tenant2.id, building_id: buildingC.id, nombre: 'Empresa A', documento: '105', email: 'empresa.a.demo@activos.local', telefono: '3000000105', rol: 'user' },
-    { tenant_id: tenant2.id, building_id: buildingC.id, nombre: 'Empresa B', documento: '106', email: 'empresa.b.demo@activos.local', telefono: '3000000106', rol: 'user' }
+    {
+      tenant_id: tenant1.id,
+      building_id: buildingA.id,
+      nombre: 'Ana Residente',
+      documento: '101',
+      email: 'ana.residente.demo@activos.local',
+      telefono: '3000000101',
+      rol: 'user',
+      estado: 'activo',
+      password_hash: residentPasswordHash,
+      codigo_usuario: 'PINOS-101',
+      unidad: 'Apto 101',
+      canal_notificacion_preferido: 'email',
+      must_change_password: true,
+    },
+    {
+      tenant_id: tenant1.id,
+      building_id: buildingA.id,
+      nombre: 'Luis Residente',
+      documento: '102',
+      email: 'luis.residente.demo@activos.local',
+      telefono: '3000000102',
+      rol: 'user',
+      estado: 'activo',
+      password_hash: residentPasswordHash,
+      codigo_usuario: 'PINOS-102',
+      unidad: 'Apto 102',
+      canal_notificacion_preferido: 'telefono',
+      must_change_password: true,
+    },
+    {
+      tenant_id: tenant1.id,
+      building_id: buildingB.id,
+      nombre: 'Mar\u00eda Propietaria',
+      documento: '103',
+      email: 'maria.propietaria.demo@activos.local',
+      telefono: '3000000103',
+      rol: 'user',
+      estado: 'activo',
+      password_hash: residentPasswordHash,
+      codigo_usuario: 'BOSQUE-103',
+      unidad: 'Casa 103',
+      canal_notificacion_preferido: 'ambos',
+      must_change_password: true,
+    },
+    {
+      tenant_id: tenant1.id,
+      building_id: buildingB.id,
+      nombre: 'Jorge Empleado',
+      documento: '104',
+      email: 'jorge.empleado.demo@activos.local',
+      telefono: '3000000104',
+      rol: 'user',
+      estado: 'activo',
+      password_hash: residentPasswordHash,
+      codigo_usuario: 'BOSQUE-104',
+      unidad: 'Casa 104',
+      canal_notificacion_preferido: 'email',
+      must_change_password: true,
+    },
+    {
+      tenant_id: tenant2.id,
+      building_id: buildingC.id,
+      nombre: 'Empresa A',
+      documento: '105',
+      email: 'empresa.a.demo@activos.local',
+      telefono: '3000000105',
+      rol: 'user',
+      estado: 'activo',
+      password_hash: residentPasswordHash,
+      codigo_usuario: 'NORTE-105',
+      unidad: 'Oficina 501',
+      canal_notificacion_preferido: 'email',
+      must_change_password: true,
+    },
+    {
+      tenant_id: tenant2.id,
+      building_id: buildingC.id,
+      nombre: 'Empresa B',
+      documento: '106',
+      email: 'empresa.b.demo@activos.local',
+      telefono: '3000000106',
+      rol: 'user',
+      estado: 'activo',
+      password_hash: residentPasswordHash,
+      codigo_usuario: 'NORTE-106',
+      unidad: 'Oficina 502',
+      canal_notificacion_preferido: 'telefono',
+      must_change_password: true,
+    },
   ]
 
   for (const resident of residentsData) {
